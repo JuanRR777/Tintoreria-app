@@ -44,6 +44,11 @@ _load_dotenv()
 WORKER_URL     = os.getenv("WORKER_URL", "").rstrip("/")
 WORKER_API_KEY = os.getenv("WORKER_API_KEY", "")
 
+# Sistema PEDIDOS (programas / consumos de tintorería)
+# PEDIDOS_API_KEY = el mismo valor que TINTORERIA_API_KEY en el Worker de PEDIDOS
+PEDIDOS_API_URL = os.getenv("PEDIDOS_API_URL", "").rstrip("/")
+PEDIDOS_API_KEY = os.getenv("PEDIDOS_API_KEY", "")
+
 # Servidor API local (Electron / basculas)
 API_HOST = os.getenv("API_HOST", "127.0.0.1")
 API_PORT = int(os.getenv("API_PORT", "8000"))

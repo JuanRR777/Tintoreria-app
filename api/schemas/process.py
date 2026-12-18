@@ -6,6 +6,13 @@ ProcessStatus = Literal["pending", "in_progress", "paused", "completed", "cancel
 WeighingStatus = Literal["pending", "weighed", "validated", "skipped"]
 
 
+class ProcessOrderLine(BaseModel):
+    item_codigo: str = Field(..., min_length=1)
+    color_codigo: Optional[str] = None
+    kg: float = Field(..., gt=0)
+    pedido_kg: Optional[float] = Field(None, gt=0)
+
+
 class ProcessCreate(BaseModel):
     recipe_id: int
     machine_id: Optional[int] = None
@@ -14,6 +21,8 @@ class ProcessCreate(BaseModel):
     color_reference: Optional[str] = None
     scheduled_at: Optional[str] = None
     notes: Optional[str] = None
+    numero_programa: Optional[str] = None
+    order_lines: Optional[list[ProcessOrderLine]] = None
 
 
 class ProcessStatusUpdate(BaseModel):

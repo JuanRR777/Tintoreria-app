@@ -3,11 +3,33 @@
 
 $ErrorActionPreference = "Stop"
 
+function Install-SevenZipShim {
+  param([string]$Dir)
+  $Real = Join-Path $Dir "7za-real.exe"
+  $Current = Join-Path $Dir "7za.exe"
+  if (-not (Test-Path -LiteralPath $Real)) {
+    Move-Item -LiteralPath $Current -Destination $Real
+  }
+  $Csc = Join-Path $env:WINDIR "Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+  if (-not (Test-Path -LiteralPath $Csc)) {
+    throw "No se encuentra el compilador de .NET: $Csc"
+  }
+  $Source = Join-Path $PSScriptRoot "7za-shim.cs"
+  $Built = Join-Path $PSScriptRoot "7za-shim.exe"
+  & $Csc /nologo /optimize "/out:$Built" $Source
+  if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $Built)) {
+    throw "No se pudo compilar el shim de 7za"
+  }
+  Copy-Item -LiteralPath $Built -Destination $Current -Force
+}
+
 $UiRoot = Split-Path $PSScriptRoot -Parent
-$SevenZip = Join-Path $UiRoot "node_modules\7zip-bin\win\x64\7za.exe"
-if (-not (Test-Path -LiteralPath $SevenZip)) {
+$SevenZipDir = Join-Path $UiRoot "node_modules\7zip-bin\win\x64"
+$SevenZip = Join-Path $SevenZipDir "7za.exe"
+if (-not (Test-Path -LiteralPath $SevenZip) -and -not (Test-Path -LiteralPath (Join-Path $SevenZipDir "7za-real.exe"))) {
   throw "No se encuentra 7za (npm install en ui): $SevenZip"
 }
+Install-SevenZipShim -Dir $SevenZipDir
 
 $CacheRoot = if ($env:ELECTRON_BUILDER_CACHE) { $env:ELECTRON_BUILDER_CACHE } else {
   Join-Path $env:LOCALAPPDATA "electron-builder\Cache"

@@ -105,8 +105,8 @@ code, .mono { font-family: var(--mono); font-size: 0.92em; }
 .boot-mark, .brand-mark {
   width: 44px;
   height: 44px;
-  border-radius: 12px;
-  background: var(--primary) url(/favicon.svg) center / cover no-repeat;
+  border-radius: 50%;
+  background: url("/LOGO%20AZUL.png") center / cover no-repeat;
 }
 .boot-mark { animation: pulse 1.2s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: 0.45; } }
@@ -134,9 +134,8 @@ code, .mono { font-family: var(--mono); font-size: 0.92em; }
   box-shadow: var(--shadow-lg);
   padding: 28px 24px 24px;
 }
-.auth-brand { display: flex; align-items: center; gap: 12px; margin-bottom: 22px; }
-.auth-brand h1 { margin: 0; font-size: 19px; line-height: 1.2; letter-spacing: -0.01em; }
-.auth-brand p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+.auth-brand { display: flex; justify-content: center; margin-bottom: 22px; }
+.auth-brand .brand-mark { width: 120px; height: 120px; }
 .auth-title { margin: 0 0 4px; font-size: 22px; letter-spacing: -0.02em; }
 .auth-sub { margin: 0 0 20px; color: var(--text-2); font-size: 14px; }
 .auth-foot { margin: 18px 0 0; font-size: 12px; color: var(--muted); text-align: center; }
@@ -641,6 +640,10 @@ dialog::backdrop { background: rgba(2, 6, 23, 0.55); }
 .avatar-sm { width: 30px; height: 30px; font-size: 12px; }
 .record-who { flex: 1; min-width: 0; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .record-head .btn { margin-right: -6px; }
+.record-head .btn[data-edit-record] {
+  border: 1px solid #000;
+  border-radius: 6px;
+}
 .record-qty { font-size: 24px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--text); }
 .record-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; margin: 0; padding-top: 8px; border-top: 1px dashed var(--border); }
 @media (min-width: 560px) { .record-facts { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

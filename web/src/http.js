@@ -49,11 +49,41 @@ export function clientIp(request) {
   return request.headers.get('CF-Connecting-IP') || request.headers.get('X-Real-IP') || 'local'
 }
 
+function isLocalDevOrigin(origin) {
+  try {
+    const url = new URL(origin)
+    return url.protocol === 'http:' && (url.hostname === '127.0.0.1' || url.hostname === 'localhost')
+  } catch {
+    return false
+  }
+}
+
+/**
+ * URL que ve el navegador. En `wrangler dev --remote` la página está en
+ * localhost y `request.url` es el host del preview.
+ */
+export function pageUrl(request) {
+  const current = new URL(request.url)
+  const host = request.headers.get('Host') || ''
+  const hostname = host.split(':')[0]
+  if (hostname === '127.0.0.1' || hostname === 'localhost') {
+    return new URL(current.pathname + current.search, `http://${host}`)
+  }
+  const origin = request.headers.get('Origin')
+  if (origin && isLocalDevOrigin(origin)) {
+    const local = new URL(origin)
+    local.pathname = current.pathname
+    local.search = current.search
+    return local
+  }
+  return current
+}
+
 /** Bloquea peticiones de escritura que no vengan de esta misma web (CSRF). */
 export function assertSameOrigin(request) {
   if (request.method === 'GET' || request.method === 'HEAD') return
   const origin = request.headers.get('Origin')
-  const own = new URL(request.url).origin
+  const own = pageUrl(request).origin
   if (!origin || origin !== own) throw new HttpError(403, 'Origen no permitido')
 }
 

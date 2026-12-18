@@ -138,8 +138,14 @@ export const recipes = {
   linkIngredient:   (id, ingId, chemicalId) => api.post(`/recipes/${id}/ingredients/${ingId}/link`, { chemical_id: chemicalId }),
 }
 
+export const pedidos = {
+  programas: (params = {}) => api.get('/pedidos/programas' + toQuery(params), { fresh: true }),
+  programa:  (numero)      => api.get('/pedidos/programas/' + encodeURIComponent(numero), { fresh: true }),
+}
+
 export const processes = {
   list:           (params = {}) => api.get('/processes' + toQuery(params)),
+  allocations:    ()            => api.get('/processes/allocations'),
   get:            (id)          => api.get(`/processes/${id}`),
   create:         (d)           => api.post('/processes', d),
   updateStatus:   (id, d)       => api.patch(`/processes/${id}/status`, d),

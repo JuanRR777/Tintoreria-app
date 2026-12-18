@@ -1,6 +1,6 @@
 {
   "name": "tintoreria-local",
-  "version": "1.0.8",
+  "version": "1.0.10",
   "description": "Sistema local de gestion de tintoreria de hilos",
   "main": "electron.js",
   "author": "Tintoreria",
@@ -67,11 +67,12 @@
       }
     ],
     "win": {
+      "icon": "build/icon.png",
       "target": [
         "nsis"
       ],
       "publisherName": "Tintoreria Interno",
-      "signAndEditExecutable": false,
+      "signAndEditExecutable": true,
       "signDlls": false
     },
     "nsis": {

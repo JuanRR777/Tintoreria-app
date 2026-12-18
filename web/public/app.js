@@ -263,8 +263,7 @@ function authFrame(inner) {
     <main class="auth">
       <section class="auth-card">
         <div class="auth-brand">
-          <div class="brand-mark" aria-hidden="true"></div>
-          <div><h1>Tintorería de Hilos</h1><p>Portal web</p></div>
+          <div class="brand-mark" role="img" aria-label="Miratex"></div>
         </div>
         ${inner}
       </section>
@@ -1605,8 +1604,8 @@ async function viewCountEntry(main, isCurrent, countId) {
           <button type="button" class="chip" data-filter="contados">Contados</button>
         </span>
         <div class="pager-slot" id="count-pager-top"></div>
-        <button type="button" class="chip chip-finding" id="finding-new">+ No está en la lista</button>
       </div>
+      <button type="button" class="chip chip-finding" id="finding-new">+ No está en la lista</button>
     </div>
     <div class="list item-list" id="count-items"></div>
     <div id="count-pager"></div>
@@ -2079,7 +2078,6 @@ async function viewCountEntry(main, isCurrent, countId) {
 // Página y filtro de cada revisión: se conservan al recargar tras una acción.
 const reviewState = new Map()
 const REVIEW_PER_PAGE = 20
-const ZERO_PER_PAGE = 10
 
 async function viewCountReview(main, isCurrent, countId) {
   const data = await api(`/api/counts/${countId}/review`)
@@ -2136,17 +2134,7 @@ async function viewCountReview(main, isCurrent, countId) {
     ${summary.moved ? `<p class="notice notice-warning">${esc(summary.moved)} producto(s) tuvieron movimientos durante el conteo (entradas, consumos o traslados). Revísalos antes de aplicar: al aplicar, el saldo queda igual a lo contado.</p>` : ''}
     ${summary.changed ? `<p class="notice notice-warning">${esc(summary.changed)} producto(s) tienen registros editados o borrados. Revisa su historial antes de aplicar (filtro «Con cambios»).</p>` : ''}
 
-    ${editable && unresolved.length ? `
-      <section class="card card-pad attention">
-        <div class="attention-head">
-          <h3>Con existencias y sin contar (${unresolved.length})</h3>
-          <div class="pager-slot" id="zero-pager-top"></div>
-        </div>
-        <p class="hint">Para aplicar, cuéntalos o confirma que no hay nada.</p>
-        <div class="mini-list" id="zero-list"></div>
-        <div id="zero-pager"></div>
-        ${count.status === 'revision' ? '<button class="btn btn-secondary" type="button" data-act="zero-all">Confirmar en cero todo lo no contado</button>' : ''}
-      </section>` : ''}
+    ${editable && unresolved.length ? `<p class="notice notice-warning">${esc(unresolved.length)} producto(s) con existencias siguen sin contar. Están en esta misma tabla: confírmalos en cero en la fila, o todos a la vez.</p>` : ''}
 
     ${findings.length || deletedFindings.length ? `
       <section class="card card-pad attention">
@@ -2171,10 +2159,11 @@ async function viewCountReview(main, isCurrent, countId) {
       <div class="chips review-chips" role="group" aria-label="Filtrar productos">
         <button type="button" class="chip" data-filter="diferencias">Con diferencia (${esc(summary.differences)})</button>
         <button type="button" class="chip" data-filter="todos">Todos (${esc(summary.items_total)})</button>
-        <button type="button" class="chip" data-filter="sin-contar">Sin contar</button>
+        <button type="button" class="chip" data-filter="sin-contar">Sin contar (${esc(items.filter((i) => !i.resolved).length)})</button>
         <button type="button" class="chip" data-filter="movidos">Con movimientos (${esc(summary.moved)})</button>
         <button type="button" class="chip" data-filter="cambios">Con cambios (${esc(summary.changed || 0)})</button>
       </div>
+      ${count.status === 'revision' && unresolved.length ? '<button class="btn btn-secondary btn-sm" type="button" data-act="zero-all">Confirmar en cero lo no contado</button>' : ''}
       <div class="pager-slot" id="review-pager-top"></div>
       <div class="review-head" aria-hidden="true"><span>Producto</span><span>Sistema</span><span>Contado</span><span>Diferencia</span><span>Valor</span></div>
     </div>
@@ -2182,18 +2171,6 @@ async function viewCountReview(main, isCurrent, countId) {
     <div id="review-pager"></div>
   </div>`
   const root = document.getElementById('review-root')
-
-  function paintUnresolved() {
-    const host = document.getElementById('zero-list')
-    if (!host) return
-    const paged = paginate(unresolved, view.zeroPage, ZERO_PER_PAGE)
-    view.zeroPage = paged.page
-    host.innerHTML = paged.rows.map((i) => `
-      <div class="mini-row"><span><strong>${esc(i.name)}</strong> <code>${esc(i.code)}</code> · sistema ${esc(fmtQty(i.system_qty, i.unit))}</span>
-      <button class="btn btn-secondary btn-sm" type="button" data-zero="${i.chemical_id}">Confirmar en cero</button></div>`).join('')
-    document.getElementById('zero-pager').innerHTML = pagerHtml(paged, 'zero')
-    document.getElementById('zero-pager-top').innerHTML = pagerMiniHtml(paged, 'zero')
-  }
 
   function itemVisible(i) {
     if (filter === 'diferencias') return i.diff !== null && Math.abs(i.diff) > 0.0000005
@@ -2274,15 +2251,9 @@ async function viewCountReview(main, isCurrent, countId) {
     const pageBtn = event.target.closest('[data-pager]')
     if (pageBtn) {
       if (pageBtn.disabled) return
-      if (pageBtn.dataset.pager === 'zero') {
-        view.zeroPage = Number(pageBtn.dataset.page)
-        paintUnresolved()
-        scrollToTopOf(document.getElementById('zero-list'))
-      } else {
-        view.itemsPage = Number(pageBtn.dataset.page)
-        paintReview()
-        scrollToTopOf(document.getElementById('review-items'))
-      }
+      view.itemsPage = Number(pageBtn.dataset.page)
+      paintReview()
+      scrollToTopOf(document.getElementById('review-items'))
       return
     }
     const zero = event.target.closest('[data-zero]')
@@ -2410,7 +2381,6 @@ async function viewCountReview(main, isCurrent, countId) {
     })
   }
 
-  paintUnresolved()
   paintReview()
 }
 

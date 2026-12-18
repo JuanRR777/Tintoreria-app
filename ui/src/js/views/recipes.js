@@ -280,7 +280,7 @@ function stageSheetHtml(g) {
           <div class="wiz-sum-head">
             <span>Productos</span>
             <span>Cantidad</span>
-          </div>
+      </div>
           ${items.length ? `
             <ul class="wiz-sum-list">
               ${items.map((i) => {
@@ -289,7 +289,7 @@ function stageSheetHtml(g) {
                 return `<li><div><strong>${esc(i.chemical_name || i.name)}</strong>${temp ? `<em class="wiz-temp-tag">Temporal</em>` : ''}${hint ? `<em class="wiz-dose-note">${esc(hint)}</em>` : ''}</div><span>${esc(formatDose(i))}</span></li>`
               }).join('')}
             </ul>` : '<p class="wiz-stage-empty">Sin productos</p>'}
-        </div>
+    </div>
         <div class="wiz-sheet-col is-curve">
           <div class="wiz-sum-head">
             <span>°C</span>
@@ -522,7 +522,7 @@ function recipeCard(r) {
         <div class="rc-color">
           <span>Color</span>
           <strong>${esc(color || '—')}</strong>
-        </div>
+    </div>
         <div class="rc-name">
           <h3>${ref || title
             ? `${ref ? `<b>${esc(ref)}</b>` : ''} ${title ? `<em>${esc(title)}</em>` : ''}`
@@ -828,7 +828,7 @@ function drawerStageHtml(g, index) {
                   ${temp ? '<span class="rq-flag" title="Producto temporal, sin inventario todavía">Temporal</span>' : ''}
                   ${doseHint(i) ? `<span class="rq-flag">${esc(doseHint(i))}</span>` : ''}
                 </span>
-              </div>
+        </div>
               <div class="rq-dose">${esc(formatDose(i))}</div>
             </li>`
         }).join('')}
@@ -1317,38 +1317,38 @@ export async function openRecipeForm(recipeId, onSuccess, opts = {}) {
           </div>
         </header>
         <div class="wiz-card-body">
-          <div class="form-row">
-            <div class="form-group">
+      <div class="form-row">
+        <div class="form-group">
               <label class="form-label">Referencia comercial</label>
               <input id="rf-ref" class="form-input" placeholder="Ej: Turin MP" value="${esc(state.commercialRef)}">
-            </div>
-            <div class="form-group">
+        </div>
+        <div class="form-group">
               <label class="form-label">Título</label>
               <input id="rf-title" class="form-input" placeholder="Ej: 20/2" value="${esc(state.yarnTitle)}">
-            </div>
-          </div>
-          <div class="form-row">
-            <div class="form-group">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
               <label class="form-label">Color</label>
               <input id="rf-color" class="form-input" placeholder="Ej: 8770" value="${esc(state.color)}">
             </div>
             <div class="form-group">
               <label class="form-label">Tipo de fibra <span class="required"></span></label>
-              <select id="rf-fiber" class="form-select">
+          <select id="rf-fiber" class="form-select">
                 <option value="">Elegir fibra</option>
                 ${Object.entries(FIBER_LABELS).map(([v, l]) => `<option value="${v}" ${state.fiber === v ? 'selected' : ''}>${l}</option>`).join('')}
-              </select>
-            </div>
+          </select>
+        </div>
           </div>
           ${state.fiber === 'acrilico' ? `
           <div class="form-row">
-            <div class="form-group">
+        <div class="form-group">
               <label class="form-label">Tono del color</label>
               <select id="rf-depth" class="form-select">
                 <option value="oscuros" ${state.colorDepth !== 'claros' ? 'selected' : ''}>Oscuros / medios — teñido y reductivo</option>
                 <option value="claros" ${state.colorDepth === 'claros' ? 'selected' : ''}>Claros — solo teñido</option>
               </select>
-            </div>
+        </div>
           </div>` : ''}
           ${state.fiber === 'algodon' ? `
           <div class="form-row">
@@ -1358,37 +1358,37 @@ export async function openRecipeForm(recipeId, onSuccess, opts = {}) {
                 <option value="preblanqueo" ${state.processRoute !== 'descrude' ? 'selected' : ''}>Preblanqueo → teñido, jabonado, fijado, suavizado</option>
                 <option value="descrude" ${state.processRoute === 'descrude' ? 'selected' : ''}>Descrude → teñido, jabonado, fijado, suavizado</option>
               </select>
-            </div>
+      </div>
           </div>` : ''}
           <p class="form-hint">${esc(processPathHint(state.fiber, state.colorDepth, state.processRoute))}</p>
-          <div class="form-row">
-            <div class="form-group">
+      <div class="form-row">
+        <div class="form-group">
               <label class="form-label">Nombre en lista</label>
               <input id="rf-name" class="form-input" placeholder="Se arma con referencia, título y color" value="${esc(state.name)}">
-            </div>
-            <div class="form-group">
+        </div>
+        <div class="form-group">
               <label class="form-label">Código</label>
               <input id="rf-code" class="form-input" placeholder="Se genera automáticamente" value="${esc(state.code)}">
-            </div>
-          </div>
-          <div class="form-row">
-            <div class="form-group">
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
               <label class="form-label">Estado</label>
               <select id="rf-status" class="form-select" ${isAdmin() ? '' : 'disabled'}>
                 ${RECIPE_STATUSES.map((s) => `<option value="${s.id}" ${state.status === s.id ? 'selected' : ''}>${s.label}</option>`).join('')}
               </select>
               ${isAdmin() ? '' : '<p class="form-hint">Solo un administrador puede cambiar el estado.</p>'}
-            </div>
+        </div>
             ${existing?.created_at ? `
-            <div class="form-group">
+        <div class="form-group">
               <label class="form-label">Fechas</label>
               <p class="recipe-card-dates" style="margin-top:8px">Creada ${fmtRecipeDate(existing.created_at)} · Actualizada ${fmtRecipeDate(existing.updated_at)}</p>
             </div>` : '<div></div>'}
-          </div>
-          <div class="form-group">
+      </div>
+      <div class="form-group">
             <label class="form-label">Notas</label>
             <textarea id="rf-desc" class="form-textarea" placeholder="Notas de la receta">${esc(state.desc)}</textarea>
-          </div>
+      </div>
         </div>
       </section>`
   }
@@ -1884,7 +1884,7 @@ export async function openRecipeForm(recipeId, onSuccess, opts = {}) {
       if (!name) continue
       ing.name = name
       const created = await chemicals.create({
-        name,
+      name,
         code: `TMP${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`.toUpperCase(),
         chemical_type: 'otros',
         unit: 'kg',
@@ -2077,7 +2077,7 @@ async function openNextColor(sourceId) {
     host.innerHTML = `
       <div class="nx-sheet">
         <p class="nx-lead">${state.saved ? `${state.saved} hoja${state.saved === 1 ? '' : 's'} guardada${state.saved === 1 ? '' : 's'}. ` : ''}Escribe el color de la hoja. La fórmula viene de la base: confírmala si es igual, o cambia la línea que sea distinta.</p>
-        <div class="form-row">
+         <div class="form-row">
           <div class="form-group">
             <label class="form-label">Color <span class="required"></span></label>
             <input id="nx-color" class="form-input" placeholder="Ej: 8770" value="${esc(state.color)}" autofocus>
@@ -2097,16 +2097,16 @@ async function openNextColor(sourceId) {
             <select id="nx-fiber" class="form-select">
               <option value="">Sin fibra</option>
               ${Object.entries(FIBER_LABELS).map(([id, label]) => `<option value="${id}" ${state.fiber === id ? 'selected' : ''}>${label}</option>`).join('')}
-            </select>
-          </div>
-        </div>
+           </select>
+         </div>
+      </div>
         <p class="form-hint" id="nx-hint">${esc(state.hint)}</p>
         <div class="nx-formula">
           <div class="nx-formula-h">
             <strong>Fórmula</strong>
             <span id="nx-flag" class="${state.formulaOk ? 'is-ok' : ''}">${state.formulaOk ? 'Fórmula confirmada' : 'Fórmula sin confirmar'}</span>
             <button type="button" class="btn btn-secondary btn-sm" id="nx-same">La fórmula es igual</button>
-          </div>
+    </div>
           ${grouped.map((st) => `
             <section class="nx-block" data-stage-box="${esc(st.id)}">
               <div class="nx-stage-h">

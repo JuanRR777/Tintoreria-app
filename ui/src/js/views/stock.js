@@ -796,7 +796,7 @@ function lotsPaneHtml(chem, lots) {
           <div class="is-wide">
             <dt>Vencimiento</dt>
             <dd class="cd-lot-exp">${expiry}${l.status === 'active' ? `<button type="button" class="cd-link" data-lot-expiry>${l.expiry_date ? 'Cambiar fecha' : 'Agregar fecha'}</button>` : ''}</dd>
-          </div>
+      </div>
           ${l.status !== 'active' ? `<div><dt>Estado</dt><dd>${esc(LOT_STATUS[l.status] || l.status)}</dd></div>` : ''}
         </dl>
         <form class="cd-lot-expiry" data-lot-id="${l.id}" hidden>
@@ -857,7 +857,7 @@ function historyPaneHtml(chem, rows) {
         <div>
           <strong>${esc(r.occ_number || 'OCC')}${r.soc_number ? ` · ${esc(r.soc_number)}` : ''}</strong>
           <small>${esc([formatDay(r.created_at), r.supplier, Number(r.unit_price) > 0 ? `${fmtMoney(r.unit_price)} / ${unit}` : ''].filter(Boolean).join(' · '))}</small>
-        </div>
+      </div>
         <div class="sk-move-qty">
           <b>${esc(fmtQty(entered))} / ${esc(fmtQty(ordered))} ${esc(unit)}</b>
           <small>${done ? 'Entregado' : entered > 0 ? 'Parcial' : 'Pedido'}</small>
@@ -1089,7 +1089,7 @@ function paintMoves() {
         <div class="sk-move-qty">
           <b class="${negative ? 'is-out' : 'is-in'}">${negative ? '−' : '+'}${esc(moveQtyText(m))}</b>
           <small>${label}</small>
-        </div>
+      </div>
       </div>`
   }).join('')
 

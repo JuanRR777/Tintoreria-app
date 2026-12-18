@@ -9,6 +9,7 @@ import { refreshVersionLabels }  from './appVersion.js'
 import { applyViewAccess, paintUserChip } from './layout.js'
 import { canView } from './session.js'
 import { setSession, clearSession, getSession } from './session.js'
+import { saveState, readState, clearState } from './ui-state.js'
 
 const TOKEN_KEY = 'tintoreria_token'
 const SIDEBAR_COLLAPSED_KEY = 'tintoreria_sidebar_collapsed'
@@ -48,6 +49,10 @@ async function init() {
 
   // Login form
   document.getElementById('login-form')?.addEventListener('submit', handleLogin)
+
+  window.addEventListener('pagehide', () => {
+    if (getSession()) saveState('scroll', document.getElementById('view-container')?.scrollTop || 0)
+  })
 
   await refreshVersionLabels()
   startIdleWatch()
@@ -153,10 +158,30 @@ function startIdleWatch() {
 
 function showLogin() {
   clearSession()
+  clearState()
   document.getElementById('login-screen').style.display  = 'flex'
   document.getElementById('app').style.display           = 'none'
   document.getElementById('username')?.focus()
   refreshVersionLabels()
+}
+
+// Después de una recarga (F5) se vuelve a la misma vista y al mismo punto.
+async function restoreView(saved, scrollTop) {
+  await Promise.race([
+    navigate(saved.view, saved.params || {}),
+    new Promise((resolve) => setTimeout(resolve, 150)),
+  ])
+  if (!scrollTop) return
+  const host = document.getElementById('view-container')
+  const until = Date.now() + 6000
+  let moved = false
+  const stop = () => { moved = true }
+  ;['wheel', 'pointerdown', 'keydown'].forEach((name) => window.addEventListener(name, stop, { once: true, passive: true }))
+  const timer = setInterval(() => {
+    const ready = host.scrollHeight - host.clientHeight >= scrollTop
+    if (ready && !moved) host.scrollTop = scrollTop
+    if (ready || moved || Date.now() > until) clearInterval(timer)
+  }, 60)
 }
 
 function showApp(user) {
@@ -171,7 +196,9 @@ function showApp(user) {
 
   const landing = ['dashboard', 'stock', 'lab', 'requests', 'recipes', 'processes', 'weighing', 'machines', 'reports', 'settings']
     .find((view) => canView(view))
-  navigate(landing || 'settings')
+  const saved = readState('view')
+  if (saved?.view && canView(saved.view)) restoreView(saved, Number(readState('scroll')) || 0)
+  else navigate(landing || 'settings')
 
   // Actualizar badge de stock bajo periodicamente
   refreshLowStockBadge()

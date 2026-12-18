@@ -85,7 +85,7 @@ function ensureUserEnv(envExamplePath) {
   } else {
     fs.writeFileSync(
       target,
-      'WORKER_URL=\nWORKER_API_KEY=\nAPI_HOST=127.0.0.1\nAPI_PORT=8000\n',
+      'WORKER_URL=\nWORKER_API_KEY=\nPEDIDOS_API_URL=\nPEDIDOS_API_KEY=\nAPI_HOST=127.0.0.1\nAPI_PORT=8000\n',
       'utf8',
     )
     bootLog('created empty user env template')
@@ -217,14 +217,48 @@ function setupAppMenu() {
   ]))
 }
 
+const DIALOG_OPEN = `(() => {
+  const modal = document.getElementById('modal-overlay')
+  return !!(modal && modal.style.display && modal.style.display !== 'none') || !!document.querySelector('.swal2-container')
+})()`
+
+const SWAP_CSS = `document.querySelectorAll('link[rel="stylesheet"]').forEach((link) => {
+  const url = new URL(link.href)
+  url.searchParams.set('v', Date.now())
+  const fresh = link.cloneNode()
+  fresh.href = url.href
+  fresh.onload = () => link.remove()
+  link.after(fresh)
+})`
+
+let reloadTimer = null
+
+// Con un formulario abierto espera a que se cierre, para no borrar lo escrito.
+async function reloadWhenIdle() {
+  clearTimeout(reloadTimer)
+  if (!mainWindow || mainWindow.isDestroyed()) return
+  let busy = false
+  try {
+    busy = await mainWindow.webContents.executeJavaScript(DIALOG_OPEN)
+  } catch { /* página cargando: se recarga igual */ }
+  if (busy) reloadTimer = setTimeout(reloadWhenIdle, 1500)
+  else reloadUI()
+}
+
 function setupLiveReload() {
   if (!IS_DEV) return
   const srcDir = path.join(__dirname, 'src')
-  let timer = null
   try {
-    fs.watch(srcDir, { recursive: true }, () => {
-      clearTimeout(timer)
-      timer = setTimeout(reloadUI, 300)
+    const { watchSource } = require('./live-reload')
+    watchSource(srcDir, (files) => {
+      bootLog(`cambios: ${files.join(', ')}`)
+      const onlyCss = files.every((file) => file.endsWith('.css'))
+      if (!onlyCss) {
+        reloadWhenIdle()
+      } else if (mainWindow && !mainWindow.isDestroyed()) {
+        // Los estilos se cambian en caliente, sin recargar la pantalla.
+        mainWindow.webContents.executeJavaScript(SWAP_CSS).catch(() => reloadWhenIdle())
+      }
     })
     bootLog('live reload: ui/src')
   } catch (err) {
@@ -241,6 +275,7 @@ function createWindow() {
     minHeight: 600,
     frame:     true,
     show:      true,
+    icon:      path.join(__dirname, 'src', 'logo.png'),
     backgroundColor: '#f1f5f9',
     webPreferences: {
       nodeIntegration:    false,
@@ -361,6 +396,7 @@ app.whenReady().then(async () => {
     frame: false, resizable: false,
     show: true,
     alwaysOnTop: true,
+    icon: path.join(__dirname, 'src', 'logo.png'),
     backgroundColor: '#0f172a',
     webPreferences: { nodeIntegration: false, contextIsolation: true },
   })

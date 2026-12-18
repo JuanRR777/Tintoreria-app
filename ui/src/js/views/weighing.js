@@ -1,13 +1,13 @@
 /**
  * Pesaje de los químicos de la receta. El peso real sale de la báscula.
  */
-import { processes as api, scales, openScaleSocket } from '../api.js'
+import { processes as api, pedidos, scales, openScaleSocket } from '../api.js'
 import { toast }  from '../components/toast.js'
 import { confirm } from '../components/modal.js'
 import { navigate } from '../router.js'
 import { setPageHeader } from '../layout.js'
 import {
-  esc, isWeighed, lotLine, processMetaLine, processStage,
+  esc, fiberLabel, isWeighed, lotLine, processStage,
   renderStepper, stageBadge, weighCounts,
 } from '../components/process-ui.js'
 
@@ -17,6 +17,7 @@ let _scaleMeta = null
 let _closing  = false
 let _live = { connected: false, weight: null, stable: false, unit: '', port: '' }
 let _weighings = []
+let weighLine = 'hilaza'
 
 export async function showView(container, params = {}) {
   setPageHeader({
@@ -41,6 +42,214 @@ export async function showView(container, params = {}) {
   }
 }
 
+function processProgram(process) {
+  const lines = Array.isArray(process.order_lines) ? process.order_lines : []
+  const fromLines = lines.map((ln) => String(ln.numero_programa || '').trim()).find(Boolean)
+  if (fromLines) return fromLines
+  if (process.numero_programa) return String(process.numero_programa).trim()
+  const note = String(process.notes || '').match(/Programa\s+([^:]+)/)
+  return note ? note[1].trim() : ''
+}
+
+function processMaterial(process) {
+  const title = String(process.recipe_yarn_title || '').trim()
+  const ref = String(process.recipe_ref || '').trim()
+  const color = String(process.recipe_color_name || process.recipe_color_ref || '').trim()
+  const parts = String(process.recipe_name || '').split('·').map((s) => s.trim()).filter(Boolean)
+  if (title || ref) {
+    const bits = [title, ref].filter(Boolean)
+    const extra = color && !bits.includes(color) ? color : (parts[2] && !bits.includes(parts[2]) ? parts[2] : '')
+    return [...bits, extra].filter(Boolean).join(' ')
+  }
+  if (parts.length >= 3) return [parts[1], parts[0], ...parts.slice(2)].join(' ')
+  if (parts.length) return parts.join(' ')
+  return color || fiberLabel(process.fiber_type || process.recipe_fiber) || 'Sin material'
+}
+
+function weighHeading(process, extra = [], week = null) {
+  const program = processProgram(process)
+  const material = [processMaterial(process), processKilos(process)].filter(Boolean).join(' · ')
+  const meta = extra.filter(Boolean).join(' · ')
+  return `
+    <p class="weigh-kicker">Programa</p>
+    <p class="weigh-title">${esc(program ? `#${program}` : 'Sin programa')}</p>
+    <p class="weigh-subtitle">${esc(material)}</p>
+    ${week?.label ? `<p class="weigh-week ${week.tone}">Entrega ${esc(week.label)}</p>` : ''}
+    ${meta ? `<p class="proc-card-meta">${esc(meta)}</p>` : ''}`
+}
+
+function addDays(date, days) {
+  const next = new Date(date.getTime())
+  next.setUTCDate(next.getUTCDate() + days)
+  return next
+}
+
+function weekParts(value) {
+  const raw = String(value || '').trim()
+  if (!raw) return null
+  let match = raw.match(/^(\d{4})\s*[-/]\s*W?(\d{1,2})$/i)
+  if (match && Number(match[2]) <= 53) return { year: Number(match[1]), week: Number(match[2]) }
+  match = raw.match(/^(\d{1,2})\s*\/\s*(\d{4})$/)
+  if (match && Number(match[1]) <= 53) return { year: Number(match[2]), week: Number(match[1]) }
+  return null
+}
+
+function weekMonday(part) {
+  const jan4 = new Date(Date.UTC(part.year, 0, 4))
+  return addDays(jan4, 1 - (jan4.getUTCDay() || 7) + (part.week - 1) * 7)
+}
+
+function weekOneSunday(year) {
+  const jan1 = new Date(Date.UTC(year, 0, 1))
+  return addDays(jan1, -jan1.getUTCDay())
+}
+
+function shownWeek(part) {
+  const sunday = addDays(weekMonday(part), -1)
+  for (const year of [sunday.getUTCFullYear(), sunday.getUTCFullYear() + 1]) {
+    if (weekOneSunday(year).getTime() === sunday.getTime()) return { year, week: 1 }
+  }
+  let year = sunday.getUTCFullYear()
+  if (sunday < weekOneSunday(year)) year -= 1
+  const week = Math.round((sunday - weekOneSunday(year)) / 604800000) + 1
+  return { year, week }
+}
+
+function weekText(part) {
+  const shown = shownWeek(part)
+  return `Sem. ${shown.week}/${shown.year}`
+}
+
+function sortedWeeks(values) {
+  return (values || []).map(weekParts).filter(Boolean).sort((a, b) => a.year - b.year || a.week - b.week)
+}
+
+function weekSpan(values) {
+  const parsed = sortedWeeks(values)
+  const first = parsed[0]
+  const last = parsed[parsed.length - 1]
+  if (!first) return ''
+  if (first.year === last.year && first.week === last.week) return weekText(first)
+  const startShown = shownWeek(first)
+  const endShown = shownWeek(last)
+  const start = startShown.year === endShown.year ? `Sem. ${startShown.week}` : `Sem. ${startShown.week}/${startShown.year}`
+  return `${start} → ${endShown.week}/${endShown.year}`
+}
+
+function todayUtc() {
+  const now = new Date()
+  return new Date(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()))
+}
+
+function weekSunday(part) {
+  return addDays(weekMonday(part), -1)
+}
+
+// Rojo si la semana de entrega ya pasó. Naranja si es esta semana y faltan
+// tres días o menos para que cambie. Verde si todavía hay plazo.
+function weekTone(part) {
+  if (!part) return ''
+  const today = todayUtc()
+  const thisSunday = addDays(today, -today.getUTCDay())
+  const due = weekSunday(part).getTime()
+  if (thisSunday.getTime() > due) return 'is-late'
+  if (thisSunday.getTime() < due) return 'is-ok'
+  const daysLeft = today.getUTCDay() === 0 ? 7 : 7 - today.getUTCDay()
+  return daysLeft <= 3 ? 'is-soon' : 'is-ok'
+}
+
+function weekInfo(values) {
+  const parsed = sortedWeeks(values)
+  const last = parsed[parsed.length - 1]
+  return { label: weekSpan(values), tone: weekTone(last) }
+}
+
+function normKey(value) {
+  return String(value || '').trim().toLowerCase()
+}
+
+function processItem(process) {
+  const lines = Array.isArray(process.order_lines) ? process.order_lines : []
+  const fromLine = lines.map((ln) => String(ln.item_codigo || '').trim()).find(Boolean)
+  if (fromLine) return fromLine
+  const note = String(process.notes || '').match(/Programa\s+[^:]+:\s*([^/\s]+)/)
+  return note ? note[1].trim() : ''
+}
+
+function lineFamily(linea) {
+  const text = String(linea || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+  if (text.includes('toalla')) return 'toalla'
+  if (text.includes('hilaza') || text.includes('ovillo') || text.includes('fibra') || text.includes('madeja')) return 'hilaza'
+  return ''
+}
+
+function pedidoPrograms(data) {
+  return Array.isArray(data?.programas) ? data.programas : (data?.programa ? [data.programa] : [])
+}
+
+function lineOfPedido(data, process) {
+  const programs = pedidoPrograms(data)
+  const color = normKey(process.color_reference || process.recipe_color_ref)
+  const item = normKey(processItem(process))
+  const matched = programs.find((program) => (program.items || program.lineas || []).some((ln) => {
+    const code = normKey(ln.item_codigo || ln.item)
+    const lnColor = normKey(ln.color_codigo || ln.color)
+    if (item && code === item) return !color || !lnColor || lnColor === color
+    return !!(color && lnColor === color)
+  }))
+  return lineFamily((matched || programs[0])?.linea)
+}
+
+function deliveryWeekLabel(data, process) {
+  const programs = pedidoPrograms(data)
+  const color = normKey(process.color_reference || process.recipe_color_ref)
+  const item = normKey(processItem(process))
+  const items = programs.flatMap((program) => (Array.isArray(program.items) ? program.items : (program.lineas || [])))
+  const matched = items.filter((ln) => {
+    const code = normKey(ln.item_codigo || ln.item)
+    const lnColor = normKey(ln.color_codigo || ln.color)
+    if (item && code === item) return !color || !lnColor || lnColor === color
+    return !!(color && lnColor === color)
+  })
+  const itemWeeks = matched.flatMap((ln) => {
+    const list = Array.isArray(ln.semanas) ? ln.semanas : []
+    return list.length ? list : [ln.semana_item, ln.semana].filter(Boolean)
+  })
+  if (itemWeeks.length) return weekInfo(itemWeeks)
+  const entrega = programs.map((program) => program.semana_entrega).find(Boolean)
+  if (entrega) return weekInfo([entrega])
+  return weekInfo(programs.flatMap((program) => (Array.isArray(program.semanas) ? program.semanas : [])))
+}
+
+async function deliveryWeeks(processes) {
+  const numbers = [...new Set(processes.map(processProgram).filter(Boolean))]
+  const loaded = await Promise.all(numbers.map(async (numero) => {
+    try {
+      return [numero, await pedidos.programa(numero)]
+    } catch {
+      return [numero, null]
+    }
+  }))
+  const byNumber = new Map(loaded)
+  const labels = new Map()
+  processes.forEach((process) => {
+    const numero = processProgram(process)
+    const data = numero ? byNumber.get(numero) : null
+    labels.set(process.id, {
+      week: data ? deliveryWeekLabel(data, process) : null,
+      line: data ? lineOfPedido(data, process) : '',
+    })
+  })
+  return labels
+}
+
+function processKilos(process) {
+  const kg = Number(process.fiber_weight_kg)
+  return Number.isFinite(kg) && kg > 0
+    ? `${kg.toLocaleString('es-CO', { maximumFractionDigits: 1 })} kg`
+    : ''
+}
+
 function closeScaleSocket() {
   _closing = true
   if (_ws) {
@@ -60,47 +269,72 @@ async function renderProcessSelector(container) {
       api.list({ status: 'paused' }),
     ])
     const all = [...pending, ...active, ...paused]
-
-    if (!all.length) {
-      container.innerHTML = `
-        <div class="empty-state">
-          <h3>Sin procesos para pesar</h3>
-          <p>Crea un proceso desde la vista de Procesos. Al crearlo se abrirá el pesaje de la receta.</p>
-          <button type="button" class="btn btn-primary" id="btn-go-processes">Ir a Procesos</button>
-        </div>`
-      document.getElementById('btn-go-processes').onclick = () => navigate('processes')
-      return
-    }
+    const info = all.length ? await deliveryWeeks(all) : new Map()
 
     container.innerHTML = `
-      <div class="proc-grid">
-        ${all.map((p) => {
-          const stage = processStage(p, { inWeighing: true })
-          const [cls, label] = stageBadge(stage, p.status)
-          const { done, total } = weighCounts(p)
-          return `
-            <article class="proc-card">
-              <header class="proc-card-top">
-                <div>
-                  <p class="proc-card-code">${esc(p.batch_number)}</p>
-                  <p class="proc-card-meta">${esc(processMetaLine(p))}</p>
-                </div>
-                <span class="badge ${cls}">${label}</span>
-              </header>
-              ${renderStepper(stage)}
-              <p class="proc-weigh-count">${done} de ${total} pesados</p>
-              <footer class="proc-card-actions">
-                <button type="button" class="btn btn-primary btn-sm" data-weighing="${p.id}">
-                  ${done ? 'Continuar pesaje' : 'Comenzar pesaje'}
-                </button>
-              </footer>
-            </article>`
-        }).join('')}
-      </div>`
+      <div class="proc-head">
+        <div class="line-tabs" id="weigh-lines" role="tablist" aria-label="Línea">
+          <button type="button" class="line-tab" data-line="hilaza" role="tab">Hilaza</button>
+          <button type="button" class="line-tab" data-line="toalla" role="tab">Toalla</button>
+        </div>
+      </div>
+      <div id="weigh-cards"></div>`
 
-    container.querySelectorAll('[data-weighing]').forEach((btn) => {
-      btn.onclick = () => navigate('weighing', { processId: parseInt(btn.dataset.weighing, 10) })
+    const cards = document.getElementById('weigh-cards')
+    const paint = () => {
+      document.querySelectorAll('#weigh-lines .line-tab').forEach((tab) => {
+        const on = tab.dataset.line === weighLine
+        tab.classList.toggle('is-on', on)
+        tab.setAttribute('aria-selected', on ? 'true' : 'false')
+      })
+      const visible = all.filter((p) => info.get(p.id)?.line === weighLine)
+      if (!visible.length) {
+        const name = weighLine === 'toalla' ? 'toalla' : 'hilaza'
+        cards.innerHTML = `
+          <div class="empty-state">
+            <h3>Sin procesos de ${name}</h3>
+            <p>No hay lotes de esta línea para pesar.</p>
+          </div>`
+        return
+      }
+      cards.innerHTML = `
+        <div class="proc-grid">
+          ${visible.map((p) => {
+            const stage = processStage(p, { inWeighing: true })
+            const [cls, label] = stageBadge(stage, p.status)
+            const { done, total } = weighCounts(p)
+            return `
+              <article class="proc-card weigh-pick" data-weighing="${p.id}" tabindex="0" role="link">
+                <header class="proc-card-top">
+                  <div>
+                    ${weighHeading(p, [], info.get(p.id)?.week)}
+                  </div>
+                </header>
+                <span class="badge ${cls}">${label}</span>
+                ${renderStepper(stage)}
+                <p class="proc-weigh-count">${done} de ${total} pesados</p>
+                <p class="weigh-lot">${esc(p.batch_number || '')}</p>
+              </article>`
+          }).join('')}
+        </div>`
+      cards.querySelectorAll('[data-weighing]').forEach((card) => {
+        const open = () => navigate('weighing', { processId: parseInt(card.dataset.weighing, 10) })
+        card.onclick = open
+        card.onkeydown = (event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault()
+            open()
+          }
+        }
+      })
+    }
+    document.querySelectorAll('#weigh-lines .line-tab').forEach((tab) => {
+      tab.onclick = () => {
+        weighLine = tab.dataset.line
+        paint()
+      }
     })
+    paint()
   } catch (err) {
     container.innerHTML = `<div class="empty-state"><p>${err.message}</p></div>`
   }
@@ -113,6 +347,7 @@ async function renderWeighingPanel(container, processId) {
       api.weighings(processId),
       scales.list(),
     ])
+    const weeks = await deliveryWeeks([process])
 
     process.weighings = weighings
     _weighings = weighings
@@ -129,39 +364,43 @@ async function renderWeighingPanel(container, processId) {
 
     container.innerHTML = `
       <div class="weigh-page">
-        <article class="proc-card">
+        <button type="button" class="btn btn-ghost btn-sm weigh-back" id="btn-back-list">← Volver</button>
+        <article class="proc-card weigh-head">
           <header class="proc-card-top">
             <div>
-              <p class="proc-card-code">${esc(process.batch_number)}</p>
-              <p class="proc-card-meta">${esc(processMetaLine(process))}</p>
+              ${weighHeading(process, [], weeks.get(process.id)?.week)}
             </div>
             <span class="badge ${cls}">${label}</span>
           </header>
           ${renderStepper(stage)}
         </article>
 
-        ${canWeigh ? scaleCardHtml(actives) : ''}
+        <div class="weigh-split">
+          ${canWeigh ? scaleCardHtml(actives) : '<article class="proc-card weigh-scale-card"><p class="proc-weigh-empty">Este proceso ya no admite pesaje.</p></article>'}
 
-        <article class="proc-card">
-          ${weighings.length ? `
-            <p class="form-hint weigh-capture-hint">La báscula debe marcar exactamente la cantidad de la receta. Sin % de tolerancia no se acepta de más ni de menos.</p>
-            <div class="proc-weigh weigh-list" id="weigh-list">
-              ${weighings.map((w) => weighRow(w, canWeigh)).join('')}
-            </div>
-            <div class="weigh-list-footer">
-              <p class="proc-weigh-count" id="weighing-progress">${done} de ${total} pesados</p>
-              ${canWeigh && total > 0 && (!allWeighed || canStartDye) ? `
-                <button type="button" class="btn btn-primary" id="btn-confirm-weigh" ${allWeighed ? '' : 'disabled'}>
-                  Confirmar pesaje e iniciar tiñendo
-                </button>` : ''}
-            </div>
-          ` : `
-            <p class="proc-weigh-empty">Esta receta no tiene químicos para pesar.</p>
-            <footer class="proc-card-actions">
-              <button type="button" class="btn btn-secondary btn-sm" id="btn-back-processes">Volver a procesos</button>
-            </footer>
-          `}
-        </article>
+          <article class="proc-card weigh-chems">
+            ${weighings.length ? `
+              <header class="proc-card-top">
+                <div>
+                  <p class="proc-card-code" style="font-size:15px">Químicos</p>
+                  <p class="proc-card-meta">La báscula debe marcar exactamente la cantidad de la receta.</p>
+                </div>
+              </header>
+              <div class="proc-weigh weigh-list" id="weigh-list">
+                ${weighings.map((w) => weighRow(w, canWeigh)).join('')}
+              </div>
+              <div class="weigh-list-footer">
+                <p class="proc-weigh-count" id="weighing-progress">${done} de ${total} pesados</p>
+                ${canWeigh && total > 0 && (!allWeighed || canStartDye) ? `
+                  <button type="button" class="btn btn-primary" id="btn-confirm-weigh" ${allWeighed ? '' : 'disabled'}>
+                    Confirmar pesaje e iniciar tiñendo
+                  </button>` : ''}
+              </div>
+            ` : `
+              <p class="proc-weigh-empty">Esta receta no tiene químicos para pesar.</p>
+            `}
+          </article>
+        </div>
 
         ${process.status === 'in_progress' && allWeighed ? `
           <footer class="proc-card-actions">
@@ -186,6 +425,7 @@ async function renderWeighingPanel(container, processId) {
     bindCaptureButtons(process, processId, weighings, canWeigh)
     const confirmBtn = document.getElementById('btn-confirm-weigh')
     if (confirmBtn) confirmBtn.onclick = () => confirmWeighAndStart(process, weighings, processId)
+    document.getElementById('btn-back-list')?.addEventListener('click', () => navigate('weighing'))
     document.getElementById('btn-back-processes')?.addEventListener('click', () => navigate('processes'))
     setupScaleControls(actives)
     setupProcessActions(process, processId)

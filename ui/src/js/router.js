@@ -15,6 +15,7 @@ import { showView as requestsView }   from './views/requests.js'
 import { setPageHeader } from './layout.js'
 import { canView } from './session.js'
 import { closeFloatList } from './components/float-list.js'
+import { saveState } from './ui-state.js'
 
 const VIEWS = {
   dashboard: dashboardView,
@@ -66,6 +67,7 @@ export async function navigate(viewName, params = {}) {
   _container.innerHTML = '<div class="loading-state"><div class="spinner"></div><span>Cargando...</span></div>'
   setPageHeader({ title: '', subtitle: '', actionsHtml: '' })
   _currentView = viewName
+  saveState('view', { view: viewName, params })
 
   if (_onViewChange) _onViewChange(viewName)
 

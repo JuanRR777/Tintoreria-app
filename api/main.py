@@ -12,7 +12,7 @@ from config import API_HOST, API_PORT, CORS_ORIGINS
 from database.connection import init_db
 from services import sync_service
 
-from routers import auth, chemicals, recipes, processes, machines, stock, reports, sync, requests
+from routers import auth, chemicals, recipes, processes, machines, stock, reports, sync, requests, pedidos
 
 logging.basicConfig(
     level=logging.INFO,
@@ -67,6 +67,7 @@ app.include_router(stock.router)
 app.include_router(requests.router)
 app.include_router(reports.router)
 app.include_router(sync.router)
+app.include_router(pedidos.router)
 
 
 @app.get("/health")

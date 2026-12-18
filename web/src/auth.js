@@ -1,6 +1,6 @@
 /** Login, sesiones por cookie y control de acceso por rol. */
 
-import { HttpError, clientIp, json, readJson } from './http.js'
+import { HttpError, clientIp, json, pageUrl, readJson } from './http.js'
 import { clampIterations, cleanPassword, hashPassword, passwordProblem, randomToken, sha256Hex, verifyPasswordLenient } from './crypto.js'
 import { ROLES, can, permissionsFor } from './roles.js'
 import { audit } from './audit.js'
@@ -22,18 +22,22 @@ function maxHours(env) {
   return Number.isFinite(n) && n >= 1 && n <= 24 ? n : 12
 }
 
-function cookieName(url) {
-  return url.protocol === 'https:' ? '__Host-tsid' : 'tsid'
+function previewSession(request) {
+  return Boolean(request.headers.get('cf-workers-preview-token'))
 }
 
-function sessionCookie(url, token, maxAgeSeconds) {
-  const secure = url.protocol === 'https:' ? '; Secure' : ''
-  return `${cookieName(url)}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAgeSeconds}${secure}`
+function cookieName(request) {
+  if (previewSession(request)) return 'tsid'
+  return pageUrl(request).protocol === 'https:' ? '__Host-tsid' : 'tsid'
+}
+
+function sessionCookie(request, token, maxAgeSeconds) {
+  const secure = cookieName(request) === '__Host-tsid' ? '; Secure' : ''
+  return `${cookieName(request)}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAgeSeconds}${secure}`
 }
 
 function readSessionToken(request) {
-  const url = new URL(request.url)
-  const wanted = cookieName(url)
+  const wanted = cookieName(request)
   const header = request.headers.get('Cookie') || ''
   for (const part of header.split(';')) {
     const [name, ...rest] = part.trim().split('=')
@@ -92,7 +96,6 @@ async function createSession(env, request, userId) {
 }
 
 export async function login(request, env) {
-  const url = new URL(request.url)
   const ip = clientIp(request)
   const body = await readJson(request)
   const username = String(body.username || '').trim().toLowerCase()
@@ -162,7 +165,7 @@ export async function login(request, env) {
   return json(
     { user: publicUser(fresh), permissions: permissionsFor(user.role), idle_minutes: idleMinutes(env) },
     200,
-    { 'Set-Cookie': sessionCookie(url, session.token, session.maxAge) },
+    { 'Set-Cookie': sessionCookie(request, session.token, session.maxAge) },
   )
 }
 
@@ -214,13 +217,12 @@ export async function me(request, env) {
 }
 
 export async function logout(request, env) {
-  const url = new URL(request.url)
   const session = await currentSession(request, env)
   if (session) {
     await env.DB.prepare("UPDATE web_sessions SET revoked_at = datetime('now') WHERE id = ?").bind(session.sessionId).run()
     await audit(env, request, session.user, 'logout', null)
   }
-  return json({ ok: true }, 200, { 'Set-Cookie': sessionCookie(url, 'x', 0) })
+  return json({ ok: true }, 200, { 'Set-Cookie': sessionCookie(request, 'x', 0) })
 }
 
 export async function changeOwnPassword(request, env) {
